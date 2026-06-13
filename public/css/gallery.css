@@ -1,0 +1,250 @@
+/* Mono Gallery — Minimal monochrome front-end */
+
+:root {
+	--mg-bg:        #0a0a0a;
+	--mg-surface:   #111;
+	--mg-border:    #222;
+	--mg-text:      #e8e8e8;
+	--mg-muted:     #888;
+	--mg-accent:    #c8c8c8;
+	--mg-gap:       3px;
+	--mg-radius:    2px;
+	--mg-font:      'Helvetica Neue', Helvetica, Arial, sans-serif;
+	--mg-lb-bg:     rgba(0,0,0,.96);
+}
+
+/* ── Wrapper ── */
+.mono-gallery {
+	font-family: var(--mg-font);
+	color: var(--mg-text);
+}
+
+/* ── Filters ── */
+.mono-gallery-filters {
+	margin-bottom: 16px;
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+	align-items: center;
+}
+
+.mono-filter-search {
+	background: var(--mg-surface);
+	border: 1px solid var(--mg-border);
+	color: var(--mg-text);
+	padding: 6px 10px;
+	font-size: 13px;
+	border-radius: var(--mg-radius);
+	width: 220px;
+	outline: none;
+}
+
+.mono-filter-search:focus { border-color: var(--mg-accent); }
+
+/* ── Grid ── */
+.mono-gallery-grid {
+	display: grid;
+	grid-template-columns: repeat(var(--columns, 3), 1fr);
+	gap: var(--mg-gap);
+}
+
+@media (max-width: 600px) {
+	.mono-gallery-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ── Masonry (CSS-only via grid auto rows) ── */
+.mono-gallery[data-layout="masonry"] .mono-gallery-grid {
+	grid-auto-rows: 10px;
+	align-items: start;
+}
+
+/* Masonry row-span is set by JS based on image aspect ratio */
+
+/* ── Items ── */
+.mono-gallery-item {
+	cursor: pointer;
+	position: relative;
+}
+
+.mono-gallery-img-wrap {
+	position: relative;
+	overflow: hidden;
+	background: var(--mg-surface);
+	display: block;
+}
+
+/* The overlay blocks right-click, drag, and touch save */
+.mono-gallery-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: pointer;
+}
+
+.mono-gallery-item img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: opacity .3s, transform .4s;
+	user-select: none;
+	-webkit-user-drag: none;
+	pointer-events: none; /* let overlay receive events */
+	-webkit-touch-callout: none;
+}
+
+.mono-gallery[data-layout="masonry"] .mono-gallery-item img {
+	height: auto;
+}
+
+.mono-gallery-item:hover img {
+	opacity: .85;
+	transform: scale(1.02);
+}
+
+.mono-gallery-caption {
+	font-size: 11px;
+	color: var(--mg-muted);
+	margin: 4px 0 0;
+	text-align: center;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+/* ── Lightbox ── */
+.mono-lightbox {
+	display: none;
+	position: fixed;
+	inset: 0;
+	background: var(--mg-lb-bg);
+	z-index: 99999;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.mono-lightbox.open { display: flex; }
+
+.mono-lb-img-wrap {
+	position: relative;
+	max-width: 90vw;
+	max-height: 80vh;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* Same overlay trick — blocks right-click / drag on lightbox image */
+.mono-lb-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	cursor: default;
+}
+
+.mono-lb-img {
+	max-width: 90vw;
+	max-height: 80vh;
+	object-fit: contain;
+	display: block;
+	user-select: none;
+	-webkit-user-drag: none;
+	pointer-events: none;
+	-webkit-touch-callout: none;
+}
+
+.mono-lb-panel {
+	margin-top: 16px;
+	text-align: center;
+	max-width: 600px;
+	padding: 0 20px;
+}
+
+.mono-lb-title {
+	font-size: 13px;
+	font-weight: 400;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--mg-accent);
+	margin: 0 0 8px;
+}
+
+.mono-lb-exif {
+	font-size: 11px;
+	color: var(--mg-muted);
+	letter-spacing: 0.06em;
+	display: flex;
+	gap: 16px;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+
+.mono-lb-exif span::before {
+	content: attr(data-label) ' ';
+	color: #555;
+}
+
+.mono-lb-close,
+.mono-lb-prev,
+.mono-lb-next {
+	position: fixed;
+	background: none;
+	border: none;
+	color: var(--mg-muted);
+	font-size: 28px;
+	cursor: pointer;
+	padding: 10px 16px;
+	line-height: 1;
+	transition: color .2s;
+	z-index: 10;
+}
+
+.mono-lb-close:hover,
+.mono-lb-prev:hover,
+.mono-lb-next:hover { color: var(--mg-text); }
+
+.mono-lb-close { top: 16px; right: 20px; font-size: 22px; }
+.mono-lb-prev  { left: 16px;  top: 50%; transform: translateY(-50%); }
+.mono-lb-next  { right: 16px; top: 50%; transform: translateY(-50%); }
+
+/* ── Map ── */
+.mono-gallery-map {
+	width: 100%;
+	height: 400px;
+	margin-top: 24px;
+	border: 1px solid var(--mg-border);
+	border-radius: var(--mg-radius);
+	filter: grayscale(100%);
+}
+
+.mono-gallery-map.standalone { margin-top: 0; }
+
+/* Leaflet popup styling */
+.mono-map-popup img {
+	width: 120px;
+	height: 80px;
+	object-fit: cover;
+	display: block;
+	margin-bottom: 4px;
+	pointer-events: none;
+}
+.mono-map-popup p {
+	margin: 0;
+	font-size: 11px;
+	color: #333;
+}
+
+/* ── Loading skeleton ── */
+.mono-gallery-item.loading .mono-gallery-img-wrap {
+	background: linear-gradient(90deg, #111 25%, #1a1a1a 50%, #111 75%);
+	background-size: 200% 100%;
+	animation: mg-shimmer 1.2s infinite;
+	aspect-ratio: 1;
+}
+
+@keyframes mg-shimmer {
+	0%   { background-position: 200% 0; }
+	100% { background-position: -200% 0; }
+}
