@@ -44,7 +44,9 @@ class Mono_Gallery_Google_Photos {
 	}
 
 	public static function handle_callback( string $code, string $state ): bool {
-		if ( ! wp_verify_nonce( get_option( 'mono_gallery_google_state' ), 'mono_gallery_google_oauth' ) ) {
+		// H-2: verify the incoming $state against the nonce we stored at auth time.
+		// wp_verify_nonce( nonce_value, action ) — args were previously swapped.
+		if ( ! wp_verify_nonce( $state, 'mono_gallery_google_oauth' ) ) {
 			return false;
 		}
 
@@ -69,7 +71,9 @@ class Mono_Gallery_Google_Photos {
 		}
 
 		$body['expires_at'] = time() + ( (int) ( $body['expires_in'] ?? 3600 ) );
-		update_option( self::OPTION_TOKENS, $body );
+		// M-5: store tokens in a non-autoloaded option so they are not loaded on every
+		// page request, reducing exposure surface in serialized option dumps.
+		update_option( self::OPTION_TOKENS, $body, false );
 		return true;
 	}
 
@@ -255,7 +259,7 @@ class Mono_Gallery_Google_Photos {
 
 		$tokens['access_token'] = $body['access_token'];
 		$tokens['expires_at']   = time() + ( (int) ( $body['expires_in'] ?? 3600 ) );
-		update_option( self::OPTION_TOKENS, $tokens );
+		update_option( self::OPTION_TOKENS, $tokens, false );
 		return $tokens;
 	}
 

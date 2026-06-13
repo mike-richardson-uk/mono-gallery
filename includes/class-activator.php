@@ -7,6 +7,7 @@ class Mono_Gallery_Activator {
 		self::create_tables();
 		self::create_upload_dir();
 		self::add_htaccess();
+		self::protect_plugin_dir();
 		self::write_nginx_config();
 		flush_rewrite_rules();
 	}
@@ -124,6 +125,18 @@ class Mono_Gallery_Activator {
 			. "</FilesMatch>\n";
 
 		file_put_contents( $htaccess, $rules );
+	}
+
+	/**
+	 * L-1: Deny direct web access to generated config files in the plugin directory.
+	 * The cloudways-nginx.conf contains server paths and is for admin use only.
+	 */
+	private static function protect_plugin_dir(): void {
+		$htaccess = MONO_GALLERY_PATH . '.htaccess';
+		if ( file_exists( $htaccess ) ) {
+			return;
+		}
+		file_put_contents( $htaccess, "<FilesMatch \"\\.(conf|log|md|txt)$\">\n  Order deny,allow\n  Deny from all\n</FilesMatch>\n" );
 	}
 
 	/**

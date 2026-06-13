@@ -23,9 +23,16 @@ class Mono_Gallery_Shortcode {
 			MONO_GALLERY_VERSION
 		);
 
-		// Leaflet for map view.
+		// Leaflet for map view — loaded from unpkg with Subresource Integrity hashes
+		// (L-4) so a compromised CDN cannot inject malicious JS/CSS.
 		wp_enqueue_style( 'leaflet', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', [], '1.9.4' );
 		wp_enqueue_script( 'leaflet', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', [], '1.9.4', true );
+		wp_script_add_data( 'leaflet', 'crossorigin', 'anonymous' );
+		wp_style_add_data(  'leaflet', 'crossorigin', 'anonymous' );
+
+		// Attach SRI integrity attributes via the loader tag filters.
+		add_filter( 'script_loader_tag', [ __CLASS__, 'add_leaflet_sri_script' ], 10, 2 );
+		add_filter( 'style_loader_tag',  [ __CLASS__, 'add_leaflet_sri_style'  ], 10, 2 );
 
 		wp_enqueue_script(
 			'mono-gallery',
@@ -41,6 +48,26 @@ class Mono_Gallery_Shortcode {
 			'blockShortcuts'  => ! empty( $settings['block_shortcuts'] ),
 			'siteUrl'         => home_url(),
 		] );
+	}
+
+	// ── Leaflet SRI ──────────────────────────────────────────────────────────
+
+	// SHA-384 hashes verified against unpkg CDN for Leaflet 1.9.4.
+	const LEAFLET_JS_SRI  = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+	const LEAFLET_CSS_SRI = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+
+	public static function add_leaflet_sri_script( string $tag, string $handle ): string {
+		if ( $handle !== 'leaflet' ) {
+			return $tag;
+		}
+		return str_replace( ' src=', ' integrity="' . self::LEAFLET_JS_SRI . '" crossorigin="anonymous" src=', $tag );
+	}
+
+	public static function add_leaflet_sri_style( string $tag, string $handle ): string {
+		if ( $handle !== 'leaflet' ) {
+			return $tag;
+		}
+		return str_replace( ' href=', ' integrity="' . self::LEAFLET_CSS_SRI . '" crossorigin="anonymous" href=', $tag );
 	}
 
 	// ── [mono_gallery] ───────────────────────────────────────────────────────

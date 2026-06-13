@@ -83,10 +83,12 @@ class Mono_Gallery_REST_API {
 			'permission_callback' => [ __CLASS__, 'require_admin' ],
 		] );
 
+		// H-1: callback must be authenticated — Google redirects the admin's browser here,
+		// so the WordPress session cookie is present and capability check works correctly.
 		register_rest_route( self::NS, '/google/callback', [
 			'methods'             => 'GET',
 			'callback'            => [ __CLASS__, 'google_callback' ],
-			'permission_callback' => '__return_true',
+			'permission_callback' => [ __CLASS__, 'require_admin' ],
 		] );
 
 		register_rest_route( self::NS, '/google/albums', [
@@ -219,14 +221,25 @@ class Mono_Gallery_REST_API {
 	}
 
 	public static function upload_photo( WP_REST_Request $req ): WP_REST_Response|WP_Error {
-		if ( empty( $_FILES['file'] ) ) {
+		// M-3: use the REST API's file abstraction rather than reading $_FILES directly.
+		$files = $req->get_file_params();
+		if ( empty( $files['file'] ) ) {
 			return new WP_Error( 'no_file', 'No file uploaded', [ 'status' => 400 ] );
 		}
 
-		$file = $_FILES['file'];
-		$type = wp_check_filetype( $file['name'] )['type'] ?? '';
+		$file = $files['file'];
+
+		// H-3: validate MIME type from actual file bytes, not just the extension.
+		$checked = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'] );
+		$type    = $checked['type'] ?? '';
 		if ( ! in_array( $type, [ 'image/jpeg', 'image/png', 'image/webp' ], true ) ) {
 			return new WP_Error( 'invalid_type', 'Only JPEG, PNG, and WebP are supported', [ 'status' => 415 ] );
+		}
+
+		// Additional binary-level sanity check — ensures the file is a real image,
+		// not a file that merely has an image extension.
+		if ( ! @getimagesize( $file['tmp_name'] ) ) {
+			return new WP_Error( 'invalid_image', 'File does not appear to be a valid image', [ 'status' => 415 ] );
 		}
 
 		$upload   = wp_upload_dir();
@@ -311,9 +324,19 @@ class Mono_Gallery_REST_API {
 		}
 
 		$data = [];
-		foreach ( [ 'name', 'description', 'sort_order' ] as $key ) {
+		foreach ( [ 'name', 'description' ] as $key ) {
 			if ( $req->get_param( $key ) !== null ) {
 				$data[ $key ] = sanitize_text_field( $req->get_param( $key ) );
+			}
+		}
+
+		// M-6: validate sort_order against an explicit allowlist before storing,
+		// to prevent future SQL injection if the value were ever used in a query directly.
+		$allowed_sort = [ 'taken_date_asc', 'taken_date_desc', 'upload_date_asc', 'upload_date_desc', 'title_asc', 'title_desc' ];
+		if ( $req->get_param( 'sort_order' ) !== null ) {
+			$sort = $req->get_param( 'sort_order' );
+			if ( in_array( $sort, $allowed_sort, true ) ) {
+				$data['sort_order'] = $sort;
 			}
 		}
 

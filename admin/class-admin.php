@@ -118,7 +118,7 @@ class Mono_Gallery_Admin {
 				<?php foreach ( $tabs as $slug => $label ): ?>
 				<a href="<?php echo esc_url( admin_url( "admin.php?page=mono-gallery-settings&tab=$slug" ) ); ?>"
 				   class="nav-tab <?php echo $active_tab === $slug ? 'nav-tab-active' : ''; ?>">
-					<?php echo $label; ?>
+					<?php echo esc_html( html_entity_decode( $label ) ); ?>
 				</a>
 				<?php endforeach; ?>
 			</nav>

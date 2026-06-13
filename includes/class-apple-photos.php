@@ -92,6 +92,12 @@ class Mono_Gallery_Apple_Photos {
 	// ── iCloud API ───────────────────────────────────────────────────────────
 
 	private static function fetch_items( string $host, string $token ): ?array {
+		// Validate the host is a genuine Apple sharedstreams subdomain before
+		// making any outbound requests (guards against C-1 SSRF).
+		if ( ! self::is_valid_icloud_host( $host ) ) {
+			return null;
+		}
+
 		// Step 1 — webstream: get the list of photos in the shared album.
 		$stream_url  = "https://{$host}/webstream";
 		$stream_body = wp_json_encode( [ 'streamCtag' => null ] );
@@ -185,12 +191,19 @@ class Mono_Gallery_Apple_Photos {
 		}
 
 		if ( ! $best || empty( $best['url'] ) ) {
-			return 'No download URL found for photo ' . $source_id;
+			return 'No download URL found for photo (skipped)';
 		}
 
-		$tmp = download_url( $best['url'] );
+		// C-2: Validate the download URL is an Apple-owned HTTPS endpoint before fetching.
+		$download_url = $best['url'];
+		if ( ! self::is_valid_icloud_download_url( $download_url ) ) {
+			return 'Download URL failed validation (skipped)';
+		}
+
+		$tmp = download_url( $download_url );
 		if ( is_wp_error( $tmp ) ) {
-			return $tmp->get_error_message();
+			// L-5: Return a generic message — WP_Error from cURL/TLS can leak filesystem paths.
+			return 'Download failed (network error)';
 		}
 
 		$filename  = sanitize_file_name( ( $item['caption'] ?? $source_id ) . '.jpg' );
@@ -240,8 +253,9 @@ class Mono_Gallery_Apple_Photos {
 		$host  = $parsed['host'] ?? '';
 		$token = '';
 
-		if ( str_contains( $host, 'icloud.com' ) ) {
-			// Extract token from fragment or path.
+		// Accept only genuine icloud.com hostnames — exact suffix match prevents
+		// subdomain confusion (e.g. evil.icloud.com.attacker.com).
+		if ( $host === 'icloud.com' || str_ends_with( $host, '.icloud.com' ) ) {
 			$token = ltrim( $parsed['fragment'] ?? '', '#/' );
 			if ( ! $token ) {
 				$token = ltrim( basename( $parsed['path'] ?? '' ), '#/' );
@@ -252,11 +266,46 @@ class Mono_Gallery_Apple_Photos {
 			return null;
 		}
 
-		// Map to the correct API host — Apple uses partition-specific hosts.
-		// The share URL itself redirects to the correct partition host on first load.
-		// We use the generic shared-streams host; Apple will redirect if needed.
+		// Sanitize token — must be alphanumeric + hyphens only (Apple GUIDs).
+		if ( ! preg_match( '/^[A-Za-z0-9_-]+$/', $token ) ) {
+			return null;
+		}
+
+		// Build API host. Apple uses partition-specific sharedstreams hosts.
+		// We start at p01 — Apple redirects to the correct partition if needed.
 		$api_host = 'p01-sharedstreams.icloud.com/' . $token . '/sharedstreams';
 
 		return [ 'host' => $api_host, 'token' => $token ];
+	}
+
+	// ── Validation helpers ────────────────────────────────────────────────────
+
+	/**
+	 * C-1: Verify that the constructed API host is a genuine Apple sharedstreams host.
+	 * Matches: p{digits}-sharedstreams.icloud.com/{token}/sharedstreams
+	 */
+	private static function is_valid_icloud_host( string $host ): bool {
+		// Extract just the hostname part (before the first slash).
+		$hostname = explode( '/', $host )[0];
+		return (bool) preg_match( '/^p\d+-sharedstreams\.icloud\.com$/', $hostname );
+	}
+
+	/**
+	 * C-2: Validate that a download URL is an Apple-owned HTTPS URL.
+	 * Apple asset URLs use *.icloud.com or *.apple.com CDN hostnames.
+	 */
+	private static function is_valid_icloud_download_url( string $url ): bool {
+		$parsed = parse_url( $url );
+		if ( ! $parsed ) {
+			return false;
+		}
+		if ( ( $parsed['scheme'] ?? '' ) !== 'https' ) {
+			return false;
+		}
+		$hostname = $parsed['host'] ?? '';
+		return $hostname === 'icloud.com'
+			|| str_ends_with( $hostname, '.icloud.com' )
+			|| $hostname === 'apple.com'
+			|| str_ends_with( $hostname, '.apple.com' );
 	}
 }

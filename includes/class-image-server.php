@@ -38,8 +38,8 @@ class Mono_Gallery_Image_Server {
 			return;
 		}
 
-		// Validate HMAC token.
-		if ( ! hash_equals( self::make_token( $id, $size ), $tok ) ) {
+		// Validate HMAC token (current or previous 24-hour window).
+		if ( ! self::validate_token( $id, $size, $tok ) ) {
 			status_header( 403 );
 			exit( 'Forbidden' );
 		}
@@ -119,9 +119,21 @@ class Mono_Gallery_Image_Server {
 		exit;
 	}
 
-	public static function make_token( int $id, string $size ): string {
-		$secret = defined( 'AUTH_KEY' ) ? AUTH_KEY : wp_salt( 'auth' );
-		return hash_hmac( 'sha256', "$id:$size", $secret );
+	/**
+	 * M-1: Tokens include a 24-hour time window so a leaked URL eventually expires.
+	 * We accept the current window and the previous one to handle tokens generated
+	 * just before midnight without breaking in-flight requests.
+	 */
+	public static function make_token( int $id, string $size, int $window = 0 ): string {
+		$secret  = defined( 'AUTH_KEY' ) ? AUTH_KEY : wp_salt( 'auth' );
+		$slot    = floor( time() / 86400 ) + $window; // 24-hour window
+		return hash_hmac( 'sha256', "$id:$size:$slot", $secret );
+	}
+
+	private static function validate_token( int $id, string $size, string $tok ): bool {
+		// Accept current window or the previous one (handles near-boundary requests).
+		return hash_equals( self::make_token( $id, $size, 0 ), $tok )
+			|| hash_equals( self::make_token( $id, $size, -1 ), $tok );
 	}
 
 	public static function url( int $id, string $size = 'medium' ): string {
@@ -190,10 +202,20 @@ class Mono_Gallery_Image_Server {
 	// ── Watermark ───────────────────────────────────────────────────────────
 
 	private static function watermark( object $photo, string $filepath, array $settings ): string {
-		$upload      = wp_upload_dir();
-		$wm_dir      = $upload['basedir'] . '/' . MONO_GALLERY_UPLOAD_DIR . '/watermarked/';
-		$cache_name  = md5( $filepath . serialize( $settings ) ) . '.jpg';
-		$cached      = $wm_dir . $cache_name;
+		$upload     = wp_upload_dir();
+		$wm_dir     = $upload['basedir'] . '/' . MONO_GALLERY_UPLOAD_DIR . '/watermarked/';
+
+		// M-4: cache key uses only the watermark-relevant settings — not the full
+		// $settings array, which would include OAuth client secrets.
+		$wm_keys    = [
+			$filepath,
+			$settings['watermark_text']     ?? '',
+			$settings['watermark_position'] ?? '',
+			$settings['watermark_opacity']  ?? '',
+			$settings['watermark_size']     ?? '',
+		];
+		$cache_name = md5( implode( '|', $wm_keys ) ) . '.jpg';
+		$cached     = $wm_dir . $cache_name;
 
 		if ( file_exists( $cached ) ) {
 			return $cached;
@@ -259,8 +281,15 @@ class Mono_Gallery_Image_Server {
 		imagecopymerge( $img, $overlay, 0, 0, 0, 0, $w, $h, 100 );
 		imagedestroy( $overlay );
 
-		imagejpeg( $img, $cached, 88 );
+		// M-2: write to a temp file then rename atomically to avoid concurrent requests
+		// producing a corrupt cache file (TOCTOU race condition).
+		$tmp = $cached . '.tmp.' . getmypid();
+		imagejpeg( $img, $tmp, 88 );
 		imagedestroy( $img );
+
+		if ( file_exists( $tmp ) ) {
+			rename( $tmp, $cached );
+		}
 
 		return $cached;
 	}

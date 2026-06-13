@@ -3,7 +3,7 @@
  * Plugin Name: Mono Gallery
  * Plugin URI:  https://github.com/mike-richardson-uk/mono-gallery
  * Description: Minimal monochrome photography gallery with EXIF metadata, smart albums, map view, and image protection.
- * Version:     1.0.0
+ * Version:     1.0.1
  * Author:      Mike Richardson
  * License:     GPL-2.0+
  * Text Domain: mono-gallery
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'MONO_GALLERY_VERSION', '1.0.0' );
+define( 'MONO_GALLERY_VERSION', '1.0.1' );
 define( 'MONO_GALLERY_PATH',    plugin_dir_path( __FILE__ ) );
 define( 'MONO_GALLERY_URL',     plugin_dir_url( __FILE__ ) );
 define( 'MONO_GALLERY_UPLOAD_DIR', 'mono-gallery' );

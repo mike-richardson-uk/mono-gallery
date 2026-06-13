@@ -288,13 +288,30 @@
 			const marker = L.marker( [ lat, lng ], { icon } ).addTo( map );
 
 			const full = await fetch( api + '/photos/' + photo.id ).then( r => r.json() );
-			marker.bindPopup( `
-				<div class="mono-map-popup">
-					<img src="${ photo.urls.thumb }" alt="${ escHtml( photo.title ) }" draggable="false" oncontextmenu="return false">
-					<p>${ escHtml( photo.title || '' ) }</p>
-					${ full.gps_location ? `<p style="color:#888;font-size:10px">${ escHtml( full.gps_location ) }</p>` : '' }
-				</div>
-			` );
+
+			// L-3: build popup via DOM to avoid injecting any value into innerHTML unsanitized.
+			const popupEl  = document.createElement( 'div' );
+			popupEl.className = 'mono-map-popup';
+
+			const popupImg = document.createElement( 'img' );
+			popupImg.src              = photo.urls.thumb; // DOM assignment — not innerHTML injection
+			popupImg.alt              = photo.title || '';
+			popupImg.draggable        = false;
+			popupImg.oncontextmenu    = () => false;
+			popupEl.appendChild( popupImg );
+
+			const popupTitle = document.createElement( 'p' );
+			popupTitle.textContent = photo.title || '';
+			popupEl.appendChild( popupTitle );
+
+			if ( full.gps_location ) {
+				const popupLoc = document.createElement( 'p' );
+				popupLoc.style.cssText = 'color:#888;font-size:10px';
+				popupLoc.textContent   = full.gps_location;
+				popupEl.appendChild( popupLoc );
+			}
+
+			marker.bindPopup( popupEl );
 		}
 
 		if ( bounds.length ) {

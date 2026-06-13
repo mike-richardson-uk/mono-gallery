@@ -199,6 +199,23 @@ mono-gallery/
 
 ## Changelog
 
+### 1.0.1 — Security patch
+- **[Critical]** Fixed SSRF in Apple Photos import: strict regex allowlist now enforces that the iCloud API host matches `p{N}-sharedstreams.icloud.com` exactly — subdomain confusion attacks (e.g. `icloud.com.evil.com`) are rejected
+- **[Critical]** Fixed SSRF via unvalidated download URLs in Apple Photos import: download URLs must be `https://` and resolve to `*.icloud.com` or `*.apple.com` before `download_url()` is called
+- **[High]** Fixed broken Google Photos OAuth state verification: `wp_verify_nonce()` arguments were swapped, meaning the incoming state was never actually compared — corrected argument order
+- **[High]** Added `require_admin` permission check to the Google OAuth callback REST endpoint, which was previously publicly accessible
+- **[High]** Upload MIME type validation now uses `wp_check_filetype_and_ext()` (validates file bytes, not just extension) plus `getimagesize()` confirmation — prevents extension-spoofed uploads
+- **[High]** Tab labels in admin settings page escaped with `esc_html()` (XSS hardening)
+- **[Medium]** Image proxy tokens are now time-windowed (24-hour expiry, previous window also accepted) — leaked URLs from logs/referrers eventually expire
+- **[Medium]** Watermark cache file written atomically via temp-file-then-rename, eliminating TOCTOU race condition under concurrent requests
+- **[Medium]** Watermark cache key now derived from watermark-specific settings only, not the full options array (which included Google OAuth secrets)
+- **[Medium]** Google Photos OAuth tokens stored in a non-autoloaded `wp_options` row, reducing exposure in serialized dumps and per-request memory
+- **[Medium]** `sort_order` album field validated against an explicit allowlist before storage
+- **[Low]** Plugin directory protected by `.htaccess` blocking web access to `.conf`, `.md`, `.txt` files (prevents the generated Nginx config from being read publicly)
+- **[Low]** Leaflet map popup built via DOM API instead of `innerHTML` template interpolation (eliminates XSS surface on `photo.urls.thumb`)
+- **[Low]** Leaflet 1.9.4 loaded from unpkg with verified SHA-256 Subresource Integrity hashes and `crossorigin="anonymous"` — compromised CDN cannot inject code
+- **[Low]** Apple Photos import error messages sanitised — raw `WP_Error` messages (which can contain filesystem paths from cURL/TLS errors) are no longer returned to the browser
+
 ### 1.0.0
 - Initial release
 - Grid and masonry layouts
